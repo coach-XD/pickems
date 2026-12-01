@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PlayoffBracket } from "@/components/PlayoffBracket";
 import { SwissSimulator } from "@/components/SwissSimulator";
-import { derivedPlacements, projectBracket, scoreBracket } from "@/lib/bracket";
+import { derivedPlacements, placementsFromSavedPicks, projectBracket, scoreStagePicks, usesSavedPlacementScoring } from "@/lib/bracket";
+import { SavedPlacements } from "@/components/SavedPlacements";
 import { demoCookieOn, getSessionPlayer, isAdmin } from "@/lib/auth";
 import { allowDemoData } from "@/lib/logos";
 import { bracketStatus, canViewPicks } from "@/lib/pickVisibility";
@@ -58,10 +59,21 @@ export default async function PlayerPicksPage({
     isAdmin: admin,
     slateLocked,
     showBeforeLock: stage.showPicksBeforeLock,
+    picksOpen: stage.picksOpen,
   });
+  const placementOnly = usesSavedPlacementScoring(stage.slug);
   const projected = projectBracket({ teams, round1: round1.map((match) => ({ teamAId: match.teamAId, teamBId: match.teamBId })), picks });
+  const savedSlots = placementsFromSavedPicks(teams, picks);
   const status = bracketStatus(projected.filter((match) => match.winnerId).length, projected.length);
-  const statusLabel = status === "complete" ? "Bracket complete" : status === "partial" ? "Bracket in progress" : "No picks yet";
+  const statusLabel = placementOnly
+    ? savedSlots.length === 0
+      ? "No 3-0, 0-3, or advance picks"
+      : "Saved 3-0, 0-3, and advance picks"
+    : status === "complete"
+      ? "Bracket complete"
+      : status === "partial"
+        ? "Bracket in progress"
+        : "No picks yet";
   const hiddenSentence =
     status === "complete"
       ? `Picks hidden until the bracket locks. ${person.displayName} has completed their bracket.`
@@ -90,7 +102,7 @@ export default async function PlayerPicksPage({
             winnerId: match.winnerId,
           })),
         })
-      : scoreBracket({
+      : scoreStagePicks(stage.slug, {
           teams,
           round1: round1.map((match) => ({ teamAId: match.teamAId, teamBId: match.teamBId })),
           picks,
@@ -121,10 +133,19 @@ export default async function PlayerPicksPage({
         {visible ? (
           <div className="text-right text-sm tabular-nums text-zinc-300">
             <p>
-              Match {score.matchPoints} · Maps {score.mapPoints} · Place {score.placementPoints} ·{" "}
-              <span className="font-semibold text-white">Total {score.matchPoints + score.mapPoints + score.placementPoints}</span>
+              {placementOnly ? (
+                <>
+                  Place {score.placementPoints}
+                  <span className="font-semibold text-white"> · matchups are not scored</span>
+                </>
+              ) : (
+                <>
+                  Match {score.matchPoints} · Maps {score.mapPoints} · Place {score.placementPoints} ·{" "}
+                  <span className="font-semibold text-white">Total {score.matchPoints + score.mapPoints + score.placementPoints}</span>
+                </>
+              )}
             </p>
-            {stage.kind === "swiss" ? (
+            {stage.kind === "swiss" && !placementOnly ? (
               <p className="mt-1 text-xs text-zinc-500">
                 {derivedPlacements(teams, projected).length === 0
                   ? "3-0, 0-3, and advance are pending"
@@ -174,6 +195,12 @@ export default async function PlayerPicksPage({
             seed: team.seed,
           }))}
           initialPicks={picks}
+        />
+      ) : placementOnly ? (
+        <SavedPlacements
+          teams={bundle.teams.map((team) => ({ teamId: team.teamId, shortName: team.shortName, seed: team.seed }))}
+          picks={picks}
+          records={new Map(standings.map((row) => [row.teamId, { wins: row.wins, losses: row.losses }]))}
         />
       ) : (
         <SwissSimulator

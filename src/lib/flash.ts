@@ -3,7 +3,7 @@ export const FLASH: Record<string, string> = {
   join: "Use a name of 2–20 characters and a 4–8 digit PIN.",
   invite: "This invite link isn't valid.",
   "invite-missing": "The host still needs to set INVITE_TOKEN.",
-  locked: "That pick is already locked.",
+  locked: "Picks are locked. You can look, but this change was not saved.",
   slate: "Pick 2 teams to go 3-0, 2 to go 0-3, and 6 more to advance. No team twice.",
   saved: "Saved.",
   "admin-auth": "Wrong password.",

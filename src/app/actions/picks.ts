@@ -5,9 +5,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { bracketPicks, matchPicks, matches, placementPicks, stages, stageTeams } from "@/db/schema";
-import { picksFromBracket, projectBracket, type BracketPick } from "@/lib/bracket";
+import { picksFromBracket, projectBracket, usesSavedPlacementScoring, type BracketPick } from "@/lib/bracket";
 import { picksFromPlayoff, projectPlayoff, type PlayoffPick } from "@/lib/playoff";
 import { getSessionPlayer } from "@/lib/auth";
+import { canChangePicks } from "@/lib/pickVisibility";
 import { earliest, isLocked } from "@/lib/time";
 import { SLOT_LIMITS, type Slot } from "@/lib/types";
 import { scoresForWinner } from "@/lib/validators";
@@ -45,7 +46,7 @@ export async function savePlacements(formData: FormData) {
     series.map((row) => row.scheduledAt),
     stage.startsAt,
   );
-  if (isLocked(firstStart, new Date())) bounce(back, "locked");
+  if (!canChangePicks({ picksOpen: stage.picksOpen, slateLocked: isLocked(firstStart, new Date()) })) bounce(back, "locked");
 
   let raw: unknown;
   try {
@@ -93,14 +94,15 @@ export async function saveBracket(stageId: string, incoming: BracketPick[]) {
   if (!player) return { ok: false as const };
   const db = getDb();
   const [stage] = await db.select().from(stages).where(eq(stages.id, stageId)).limit(1);
-  if (!stage || !stage.picksOpen || (player.isDemo && !stage.isDemo)) return { ok: false as const };
+  if (!stage || (player.isDemo && !stage.isDemo)) return { ok: false as const };
   const enrolled = await db.select().from(stageTeams).where(eq(stageTeams.stageId, stage.id));
   const series = await db.select().from(matches).where(eq(matches.stageId, stage.id));
   const round1 = series.filter((match) => match.round === 1);
   const first = round1.length
     ? new Date(Math.min(...round1.map((match) => match.scheduledAt.getTime())))
     : stage.startsAt;
-  if (isLocked(first, new Date())) return { ok: false as const };
+  if (!canChangePicks({ picksOpen: stage.picksOpen, slateLocked: isLocked(first, new Date()) })) return { ok: false as const };
+  if (usesSavedPlacementScoring(stage.slug)) return { ok: false as const };
   const teams = enrolled.map((row) => ({ teamId: row.teamId, seed: row.seed }));
   const clean =
     stage.kind === "playoff"
@@ -140,7 +142,9 @@ export async function saveMatchPick(formData: FormData) {
   const [stage] = await db.select().from(stages).where(eq(stages.id, match.stageId)).limit(1);
   if (!stage) bounce(`/picks?stage=${encodeURIComponent(slug)}`, "not-found");
   if (player.isDemo && !stage.isDemo) bounce(`/picks?stage=${encodeURIComponent(slug)}`, "demo-player");
-  if (isLocked(match.scheduledAt, new Date())) bounce(`/picks?stage=${encodeURIComponent(slug)}`, "locked");
+  if (!canChangePicks({ picksOpen: stage.picksOpen, slateLocked: isLocked(match.scheduledAt, new Date()) })) {
+    bounce(`/picks?stage=${encodeURIComponent(slug)}`, "locked");
+  }
 
   const clear = String(formData.get("clear") ?? "") === "1";
   if (clear) {

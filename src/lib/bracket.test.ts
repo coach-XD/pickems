@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { derivedPlacements, projectBracket, scoreBracket, type BracketPick } from "./bracket";
+import { autoPlay, derivedPlacements, placementsFromSavedPicks, projectBracket, scoreBracket, scoreStagePicks, type BracketPick } from "./bracket";
+import { scorePlacementSlot } from "./scoring";
+import { deriveStandings } from "./swiss";
 import { pointsOnSeries } from "./results";
 import { pairKey } from "./swiss";
 import { initialSwissPairs } from "./valveSwiss";
@@ -211,5 +213,115 @@ describe("simulated bracket", () => {
   it("does not award a 3-0 slot until the bracket actually reaches 3-0", () => {
     const open = projectBracket({ teams, round1: initialSwissPairs(teams), picks: [] });
     expect(derivedPlacements(teams, open)).toEqual([]);
+  });
+});
+
+describe("stage scoring", () => {
+  const roster = teams;
+  const savedRound1 = initialSwissPairs(roster);
+  const picks = autoPlay({
+    teams: roster,
+    choose: (match) => ({ winnerId: match.teamAId, margin: match.format === "bo3" ? "2-0" : null }),
+  });
+  const savedSlots = placementsFromSavedPicks(roster, picks);
+  const savedRecords = new Map(
+    deriveStandings(
+      roster,
+      picks.map((pick) => ({ round: pick.round, teamAId: pick.teamAId, teamBId: pick.teamBId, winnerId: pick.winnerId })),
+    ).map((row) => [row.teamId, { wins: row.wins, losses: row.losses }]),
+  );
+  // Five of the eight opening matches differ from the slate the bracket was saved against.
+  const liveRound1 = savedRound1.map((pair, index) => {
+    if (index >= 5) return pair;
+    const partner = savedRound1[(index + 1) % 5];
+    return { teamAId: pair.teamAId, teamBId: partner.teamBId };
+  });
+
+  it("scores stage-2 placements from the saved bracket when round 1 no longer matches, with no matchup points", () => {
+    const projected = projectBracket({ teams: roster, round1: liveRound1, picks });
+    expect(derivedPlacements(roster, projected)).toEqual([]);
+    expect(savedSlots.some((slot) => slot.slot === "perfect")).toBe(true);
+    expect(savedSlots.some((slot) => slot.slot === "winless")).toBe(true);
+    const advance = savedSlots.find((slot) => slot.slot === "advance");
+    expect(advance).toBeTruthy();
+
+    const realRecords = new Map(savedRecords);
+    realRecords.set(advance!.teamId, { wins: 3, losses: 0 });
+    const unchanged = savedRound1.slice(5).map((pair) => ({
+      round: 1,
+      teamAId: pair.teamAId,
+      teamBId: pair.teamBId,
+      format: "bo1" as const,
+      winnerId: pair.teamAId,
+      scoreA: 1,
+      scoreB: 0,
+    }));
+    const scored = scoreStagePicks("stage-2", {
+      teams: roster,
+      round1: liveRound1,
+      picks,
+      realMatches: unchanged,
+      realRecords,
+    });
+    const expected = savedSlots.reduce(
+      (sum, slot) => sum + scorePlacementSlot(slot.slot, realRecords.get(slot.teamId)!.wins, realRecords.get(slot.teamId)!.losses).points,
+      0,
+    );
+    const correct = savedSlots.filter(
+      (slot) => scorePlacementSlot(slot.slot, realRecords.get(slot.teamId)!.wins, realRecords.get(slot.teamId)!.losses).correct,
+    ).length;
+    expect(scored).toEqual({ matchPoints: 0, mapPoints: 0, placementPoints: expected, correctPlacements: correct });
+    expect(scored.placementPoints).toBeGreaterThan(0);
+    const kept = savedSlots.find((slot) => slot.slot === "advance" && slot.teamId !== advance!.teamId)!;
+    const keptRecord = realRecords.get(kept.teamId)!;
+    expect(scorePlacementSlot("advance", 3, 0)).toEqual({ points: 0, correct: false });
+    expect(scorePlacementSlot("advance", keptRecord.wins, keptRecord.losses)).toEqual({ points: 2, correct: true });
+  });
+
+  it("keeps stage-1 and stage-3 on matchup plus placement scoring", () => {
+    const realMatches = picks.map((pick) => ({
+      round: pick.round,
+      teamAId: pick.teamAId,
+      teamBId: pick.teamBId,
+      format: (pick.scoreA == null ? "bo1" : "bo3") as "bo1" | "bo3",
+      winnerId: pick.winnerId,
+      scoreA: pick.scoreA ?? (pick.winnerId === pick.teamAId ? 1 : 0),
+      scoreB: pick.scoreB ?? (pick.winnerId === pick.teamBId ? 1 : 0),
+    }));
+    const input = {
+      teams: roster,
+      round1: savedRound1,
+      picks,
+      realMatches,
+      realRecords: savedRecords,
+    };
+    const normal = scoreBracket(input);
+    expect(normal.matchPoints).toBeGreaterThan(0);
+    expect(normal.placementPoints).toBeGreaterThan(0);
+    expect(scoreStagePicks("stage-1", input)).toEqual(normal);
+    expect(scoreStagePicks("stage-3", input)).toEqual(normal);
+
+    const unchanged = savedRound1.slice(5).map((pair) => ({
+      round: 1,
+      teamAId: pair.teamAId,
+      teamBId: pair.teamBId,
+      format: "bo1" as const,
+      winnerId: pair.teamAId,
+      scoreA: 1,
+      scoreB: 0,
+    }));
+    const shifted = {
+      teams: roster,
+      round1: liveRound1,
+      picks,
+      realMatches: unchanged,
+      realRecords: savedRecords,
+    };
+    const stage1 = scoreStagePicks("stage-1", shifted);
+    expect(stage1).toEqual(scoreBracket(shifted));
+    expect(stage1.matchPoints).toBeGreaterThan(0);
+    expect(stage1.placementPoints).toBe(0);
+    expect(scoreStagePicks("stage-2", shifted).matchPoints).toBe(0);
+    expect(scoreStagePicks("stage-2", shifted).placementPoints).toBeGreaterThan(0);
   });
 });
