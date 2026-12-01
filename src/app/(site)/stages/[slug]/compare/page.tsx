@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { LeaderboardTable } from "@/components/LeaderboardTable";
-import { derivedPlacements, enteringPools, projectBracket } from "@/lib/bracket";
+import { derivedPlacements, enteringPools, placementsFromSavedPicks, projectBracket, usesSavedPlacementScoring } from "@/lib/bracket";
 import { demoCookieOn, getSessionPlayer } from "@/lib/auth";
 import { allowDemoData } from "@/lib/logos";
 import { getLeaderboard, getStageBySlug, listBrackets, listStages, pointsSinceLastResult, stageBundle } from "@/lib/queries";
@@ -53,12 +53,16 @@ export default async function ComparePage({ params }: { params: Promise<{ slug: 
   const teamName = new Map(bundle.teams.map((team) => [team.teamId, team.shortName]));
   const records = new Map(bundle.standings.map((row) => [row.teamId, { wins: row.wins, losses: row.losses }]));
   const pools = enteringPools(bundle.matches);
+  const placementOnly = usesSavedPlacementScoring(stage.slug);
 
   const projected = new Map(
     board.map((entry) => {
       const stored = brackets.find((row) => row.playerId === entry.playerId);
-      const matches = projectBracket({ teams, round1, picks: stored?.picks ?? [] });
-      const slots = new Map<string, Slot>(derivedPlacements(teams, matches).map((slot) => [slot.teamId, slot.slot]));
+      const picks = stored?.picks ?? [];
+      const matches = projectBracket({ teams, round1, picks });
+      const slots = new Map<string, Slot>(
+        (placementOnly ? placementsFromSavedPicks(teams, picks) : derivedPlacements(teams, matches)).map((slot) => [slot.teamId, slot.slot]),
+      );
       const byPair = new Map(matches.filter((match) => match.winnerId).map((match) => [pairKey(match.teamAId, match.teamBId), match]));
       return [entry.playerId, { slots, byPair }] as const;
     }),
@@ -72,12 +76,16 @@ export default async function ComparePage({ params }: { params: Promise<{ slug: 
         </Link>
         <h1 className="text-3xl font-semibold tracking-tight">{stage.name}</h1>
         <p className="mt-1 text-sm text-zinc-400">
-          {picksVisibleToOthers
-            ? stage.picksOpen
-              ? "Brackets are locked, so every pick is visible."
-              : "Picks are locked. Every submitted bracket is visible, and nobody can change them."
-            : "Other brackets stay hidden until the lock."}{" "}
-          A pick scores only when the real match is the same round and the same record. Green is a right winner, red is a miss, grey is still pending. +N is the points from the latest saved result.
+          {placementOnly
+            ? "Stage 2 scores 3-0, 0-3, and advance from the brackets that were saved. A 3-0 finish does not count as an advance. Matchups are not scored."
+            : picksVisibleToOthers
+              ? stage.picksOpen
+                ? "Brackets are locked, so every pick is visible."
+                : "Picks are locked. Every submitted bracket is visible, and nobody can change them."
+              : "Other brackets stay hidden until the lock."}{" "}
+          {placementOnly
+            ? "Green is a right pick, red is a miss, and grey is still pending."
+            : "A pick scores only when the real match is the same round and the same record. Green is a right winner, red is a miss, grey is still pending. +N is the points from the latest saved result."}
         </p>
       </div>
 
@@ -92,6 +100,8 @@ export default async function ComparePage({ params }: { params: Promise<{ slug: 
         </section>
       )}
 
+      {placementOnly ? null : (
+      <>
       <section className="space-y-2">
         <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-zinc-400">Picks</h2>
         <div className="overflow-x-auto rounded-2xl border border-white/10">
@@ -181,6 +191,8 @@ export default async function ComparePage({ params }: { params: Promise<{ slug: 
           </article>
         ))}
       </section>
+      </>
+      )}
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-zinc-400">3-0, 0-3, and advance</h2>

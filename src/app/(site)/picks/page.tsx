@@ -4,7 +4,9 @@ import { Countdown } from "@/components/Countdown";
 import { Rules } from "@/components/Rules";
 import { PicksFrame } from "@/components/TeamRoster";
 import { PlayoffBracket } from "@/components/PlayoffBracket";
+import { SavedPlacements } from "@/components/SavedPlacements";
 import { SwissSimulator } from "@/components/SwissSimulator";
+import { usesSavedPlacementScoring } from "@/lib/bracket";
 import { getSessionPlayer } from "@/lib/auth";
 import { listBrackets, listStageOdds, listStageRoster, stageBundle, listStages } from "@/lib/queries";
 import { demoCookieOn } from "@/lib/auth";
@@ -48,6 +50,8 @@ export default async function PicksPage({
   const timeLocked = isLocked(firstStart, new Date());
   const picksClosed = !stage.picksOpen;
   const slateLocked = readOnly || timeLocked || picksClosed;
+  const placementOnly = usesSavedPlacementScoring(stage.slug);
+  const records = new Map(bundle.standings.map((row) => [row.teamId, { wins: row.wins, losses: row.losses }]));
 
   return (
     <PicksFrame teams={roster}>
@@ -96,6 +100,12 @@ export default async function PicksPage({
             initialPicks={mine?.picks ?? []}
           />
         )
+      ) : placementOnly ? (
+        <SavedPlacements
+          teams={bundle.teams.map((team) => ({ teamId: team.teamId, shortName: team.shortName, seed: team.seed }))}
+          picks={mine?.picks ?? []}
+          records={records}
+        />
       ) : (
       <SwissSimulator
         stageId={stage.id}

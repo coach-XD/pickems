@@ -216,6 +216,66 @@ export function picksFromBracket(matches: BracketMatch[]): BracketPick[] {
   );
 }
 
+/** Stage 2 keeps the brackets that were saved before Round 1 was corrected. */
+export function usesSavedPlacementScoring(slug: string): boolean {
+  return slug === "stage-2";
+}
+
+/**
+ * 3-0, 0-3, and advance from the saved matches themselves.
+ * A later change to the live Round 1 slate does not drop these.
+ */
+export function placementsFromSavedPicks(teams: SeededTeam[], picks: BracketPick[]): Array<{ teamId: string; slot: Slot }> {
+  return derivedPlacements(
+    teams,
+    picks.map((pick) => ({
+      round: pick.round,
+      wins: 0,
+      losses: 0,
+      format: pick.scoreA == null ? "bo1" : "bo3",
+      teamAId: pick.teamAId,
+      teamBId: pick.teamBId,
+      winnerId: pick.winnerId,
+      scoreA: pick.scoreA,
+      scoreB: pick.scoreB,
+    })),
+  );
+}
+
+/** Stage 2 pays placement picks only. Matchup and map points stay at 0. */
+export function scoreSavedPlacements(input: {
+  teams: SeededTeam[];
+  picks: BracketPick[];
+  realRecords: Map<string, { wins: number; losses: number }>;
+}): { matchPoints: number; mapPoints: number; placementPoints: number; correctPlacements: number } {
+  let placementPoints = 0;
+  let correctPlacements = 0;
+  for (const slot of placementsFromSavedPicks(input.teams, input.picks)) {
+    const record = input.realRecords.get(slot.teamId);
+    if (!record) continue;
+    const scored = scorePlacementSlot(slot.slot, record.wins, record.losses);
+    placementPoints += scored.points;
+    if (scored.correct) correctPlacements += 1;
+  }
+  return { matchPoints: 0, mapPoints: 0, placementPoints, correctPlacements };
+}
+
+export function scoreStagePicks(
+  slug: string,
+  input: {
+    teams: SeededTeam[];
+    round1: Array<{ teamAId: string; teamBId: string }>;
+    picks: BracketPick[];
+    realMatches: RealSeries[];
+    realRecords: Map<string, { wins: number; losses: number }>;
+  },
+): { matchPoints: number; mapPoints: number; placementPoints: number; correctPlacements: number } {
+  if (usesSavedPlacementScoring(slug)) {
+    return scoreSavedPlacements({ teams: input.teams, picks: input.picks, realRecords: input.realRecords });
+  }
+  return scoreBracket(input);
+}
+
 export function derivedPlacements(teams: SeededTeam[], matches: BracketMatch[]): Array<{ teamId: string; slot: Slot }> {
   const standings = deriveStandings(
     teams,

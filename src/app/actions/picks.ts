@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { bracketPicks, matchPicks, matches, placementPicks, stages, stageTeams } from "@/db/schema";
-import { picksFromBracket, projectBracket, type BracketPick } from "@/lib/bracket";
+import { picksFromBracket, projectBracket, usesSavedPlacementScoring, type BracketPick } from "@/lib/bracket";
 import { picksFromPlayoff, projectPlayoff, type PlayoffPick } from "@/lib/playoff";
 import { getSessionPlayer } from "@/lib/auth";
 import { canChangePicks } from "@/lib/pickVisibility";
@@ -102,6 +102,7 @@ export async function saveBracket(stageId: string, incoming: BracketPick[]) {
     ? new Date(Math.min(...round1.map((match) => match.scheduledAt.getTime())))
     : stage.startsAt;
   if (!canChangePicks({ picksOpen: stage.picksOpen, slateLocked: isLocked(first, new Date()) })) return { ok: false as const };
+  if (usesSavedPlacementScoring(stage.slug)) return { ok: false as const };
   const teams = enrolled.map((row) => ({ teamId: row.teamId, seed: row.seed }));
   const clean =
     stage.kind === "playoff"

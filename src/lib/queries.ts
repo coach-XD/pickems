@@ -2,7 +2,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "@/db";
 import { bracketPicks, matchOdds, matchPicks, matches, placementPicks, players, stageTeams, stages, teamPlayers, teams } from "@/db/schema";
-import { scoreBracket, type BracketPick, type RealSeries } from "./bracket";
+import { scoreStagePicks, usesSavedPlacementScoring, type BracketPick, type RealSeries } from "./bracket";
 import { allowDemoData, resolveLogo } from "./logos";
 import { scorePlayoff, type PlayoffPick } from "./playoff";
 import { rankRows, type RankedScore } from "./ranking";
@@ -285,7 +285,7 @@ export async function getLeaderboard(stageIds: string[], includeDemoPlayers: boo
           });
           return addStageScores(sum, score);
         }
-        const score = scoreBracket({
+        const score = scoreStagePicks(meta?.slug ?? "", {
           teams: enrolled.filter((row) => row.stageId === stageId).map((row) => ({ teamId: row.teamId, seed: row.seed })),
           round1: stageMatches.filter((match) => match.round === 1).map((match) => ({ teamAId: match.teamAId, teamBId: match.teamBId })),
           picks: bracket?.picks ?? [],
@@ -324,6 +324,8 @@ export async function pointsSinceLastResult(stageIds: string[]): Promise<Map<str
   const matchRows = await db.select().from(matches).where(inArray(matches.stageId, stageIds));
   const latest = latestScoredMatch(matchRows);
   if (!latest?.winnerId) return gains;
+  const [host] = await db.select({ slug: stages.slug }).from(stages).where(eq(stages.id, latest.stageId)).limit(1);
+  if (host && usesSavedPlacementScoring(host.slug)) return gains;
   const enrolled = await db.select().from(stageTeams).where(eq(stageTeams.stageId, latest.stageId));
   const brackets = await db.select().from(bracketPicks).where(eq(bracketPicks.stageId, latest.stageId));
   const round1 = matchRows
