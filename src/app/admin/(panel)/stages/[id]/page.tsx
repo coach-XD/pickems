@@ -96,10 +96,11 @@ export default async function EditStagePage({
         <label className="block">
           <span className={labelClass}>Picks</span>
           <select name="picksOpen" defaultValue={stage.picksOpen ? "1" : "0"} className={selectClass}>
-            <option value="0">Locked</option>
-            <option value="1">Open for picks</option>
+            <option value="1">Open — players can change picks</option>
+            <option value="0">Locked — picks stay visible, changes are off</option>
           </select>
         </label>
+        <p className="text-xs text-zinc-500">Locking stops edits, clears, and resubmits. Submitted brackets stay on the picks page and on other players&apos; pages.</p>
         <label className="block">
           <span className={labelClass}>Show picks before lock</span>
           <select name="showPicksBeforeLock" defaultValue={stage.showPicksBeforeLock ? "1" : "0"} className={selectClass}>

@@ -18,7 +18,7 @@ export default async function StagesPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">Stages</h1>
-        <p className="mt-1 text-sm text-zinc-400">Swiss stages, then an eight-team playoff. Locked stages stay closed until the host opens them.</p>
+        <p className="mt-1 text-sm text-zinc-400">Swiss stages, then an eight-team playoff. A locked stage stays visible. Players can look at brackets, but not change them.</p>
       </div>
       {stages.length === 0 ? <p className={`${cardClass} p-4 text-sm text-zinc-400`}>No stages yet.</p> : null}
       <div className="space-y-3">
@@ -34,7 +34,7 @@ export default async function StagesPage() {
                     <h2 className="text-xl font-semibold">
                       {stage.name}
                       {stage.isDemo ? <span className="ml-2 text-xs font-medium text-amber-200">Sample</span> : null}
-                      {!stage.picksOpen ? <span className="ml-2 text-xs font-medium text-zinc-400">Coming soon · locked</span> : null}
+                      {!stage.picksOpen ? <span className="ml-2 text-xs font-medium text-zinc-400">Picks locked · view only</span> : null}
                     </h2>
                     <p className="mt-1 text-sm text-zinc-400">
                       <LocalTime iso={stage.startsAt.toISOString()} />
@@ -62,13 +62,9 @@ export default async function StagesPage() {
                   <Link href={`/stages/${stage.slug}`} className="rounded-xl bg-amber-400 px-3 py-2 text-sm font-semibold text-zinc-950">
                     {stage.kind === "playoff" ? "Bracket" : "Swiss"}
                   </Link>
-                  {stage.picksOpen ? (
-                    <Link href={`/picks?stage=${stage.slug}`} className="rounded-xl border border-white/10 px-3 py-2 text-sm font-semibold">
-                      Picks
-                    </Link>
-                  ) : (
-                    <span className="rounded-xl border border-white/10 px-3 py-2 text-sm text-zinc-500">Picks locked</span>
-                  )}
+                  <Link href={`/picks?stage=${stage.slug}`} className="rounded-xl border border-white/10 px-3 py-2 text-sm font-semibold">
+                    {stage.picksOpen ? "Picks" : "View picks"}
+                  </Link>
                 </div>
               </article>
             );

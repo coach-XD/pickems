@@ -58,6 +58,7 @@ export default async function PlayerPicksPage({
     isAdmin: admin,
     slateLocked,
     showBeforeLock: stage.showPicksBeforeLock,
+    picksOpen: stage.picksOpen,
   });
   const projected = projectBracket({ teams, round1: round1.map((match) => ({ teamAId: match.teamAId, teamBId: match.teamBId })), picks });
   const status = bracketStatus(projected.filter((match) => match.winnerId).length, projected.length);

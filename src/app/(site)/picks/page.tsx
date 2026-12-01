@@ -31,15 +31,6 @@ export default async function PicksPage({
   if (!stage) {
     return <p className={`${cardClass} p-4 text-sm text-zinc-400`}>No stage is open yet.</p>;
   }
-  if (!stage.picksOpen) {
-    return (
-      <div className="space-y-4">
-        <h1 className="text-3xl font-semibold tracking-tight">{stage.name}</h1>
-        <p className={`${cardClass} p-4 text-sm text-zinc-300`}>Coming soon. This stage is locked until the host opens it for picks.</p>
-        <StageTabs stages={stages} currentId={stage.id} />
-      </div>
-    );
-  }
 
   const bundle = await stageBundle(stage.id);
   const liveOdds = stageUsesLiveOdds(stage.slug);
@@ -54,7 +45,9 @@ export default async function PicksPage({
     round1.map((match) => match.scheduledAt),
     stage.startsAt,
   );
-  const slateLocked = readOnly || isLocked(firstStart, new Date());
+  const timeLocked = isLocked(firstStart, new Date());
+  const picksClosed = !stage.picksOpen;
+  const slateLocked = readOnly || timeLocked || picksClosed;
 
   return (
     <PicksFrame teams={roster}>
@@ -63,10 +56,15 @@ export default async function PicksPage({
       <div>
         <h1 className="text-lg font-semibold tracking-tight">My picks</h1>
         <p className="text-xs text-zinc-400">
-          Bracket <Countdown lockIso={lockInstant(firstStart).toISOString()} />
+          {picksClosed ? "Picks are locked. You can look, but not change them." : <>Bracket <Countdown lockIso={lockInstant(firstStart).toISOString()} /></>}
         </p>
       </div>
       <StageTabs stages={stages} currentId={stage.id} />
+      {picksClosed ? (
+        <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-zinc-300">
+          Locked. Every submitted bracket stays visible, and nobody can edit, clear, or resubmit.
+        </p>
+      ) : null}
       {readOnly ? (
         <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-zinc-300">
           Sample players can look at the real stage, but their picks stay on the sample stage.
