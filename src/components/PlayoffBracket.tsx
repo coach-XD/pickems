@@ -91,12 +91,12 @@ export function PlayoffBracket({
                     <p className="text-[10px] text-zinc-500">
                       {match.label} · {match.format === "bo5" ? "Bo5" : "Bo3"}
                     </p>
-                    {[match.teamAId, match.teamBId].map((teamId) => {
+                    {[match.teamAId, match.teamBId].map((teamId, index) => {
                       const team = teamId ? byId.get(teamId) : null;
                       const selected = Boolean(team && match.winnerId === team.teamId);
                       return (
                         <button
-                          key={teamId ?? `${match.label}-empty`}
+                          key={`${match.label}-${index}`}
                           type="button"
                           disabled={frozen || !team}
                           onClick={() => team && choose(match, team.teamId)}
