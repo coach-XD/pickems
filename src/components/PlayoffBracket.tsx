@@ -84,37 +84,48 @@ export function PlayoffBracket({
       <div className="overflow-x-auto pb-2">
         <div className="flex min-w-max gap-6">
           {columns.map((column) => (
-            <section key={column.round} className="w-52 space-y-2">
+            <section key={column.round} className="w-56 space-y-2">
               <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">{column.title}</h2>
               {board.matches
                 .filter((match) => match.round === column.round)
-                .map((match) => (
-                  <article key={match.label} className="space-y-1 rounded-2xl border border-white/10 bg-[#1a2230] p-2">
-                    <p className="text-[10px] text-zinc-500">
-                      {match.label} · {match.format === "bo5" ? "Bo5" : "Bo3"}
-                    </p>
-                    <ProjOdds teamA={match.teamAId ? byId.get(match.teamAId) : null} teamB={match.teamBId ? byId.get(match.teamBId) : null} />
-                    {[match.teamAId, match.teamBId].map((teamId, index) => {
-                      const team = teamId ? byId.get(teamId) : null;
-                      const selected = Boolean(team && match.winnerId === team.teamId);
-                      return (
-                        <button
-                          key={`${match.label}-${index}`}
-                          type="button"
-                          disabled={frozen || !team}
-                          onClick={() => team && choose(match, team.teamId)}
-                          className={cx(
-                            "flex h-11 w-full items-center gap-2 rounded-xl px-2 text-left",
-                            selected ? "bg-emerald-400/15 ring-1 ring-emerald-300" : "bg-white/5",
-                          )}
-                        >
-                          <Mark team={team} />
-                          <span className="truncate text-sm font-semibold">{team ? team.shortName : "Waiting"}</span>
-                        </button>
-                      );
-                    })}
-                  </article>
-                ))}
+                .map((match) => {
+                  const teamA = match.teamAId ? byId.get(match.teamAId) : null;
+                  const teamB = match.teamBId ? byId.get(match.teamBId) : null;
+                  const line = teamA && teamB ? displayOdds({ pointsA: teamA.vrsPoints, pointsB: teamB.vrsPoints }) : null;
+                  const sides = [
+                    { team: teamA ?? null, quote: line ? { odds: line.oddsA, percent: line.percentA, favorite: line.oddsA <= line.oddsB } : null },
+                    { team: teamB ?? null, quote: line ? { odds: line.oddsB, percent: line.percentB, favorite: line.oddsB < line.oddsA } : null },
+                  ];
+                  return (
+                    <article key={match.label} className="space-y-1 rounded-2xl border border-white/10 bg-[#1a2230] p-2">
+                      <div className="flex items-center justify-between gap-1">
+                        <p className="text-[10px] text-zinc-500">
+                          {match.label} · {match.format === "bo5" ? "Bo5" : "Bo3"}
+                        </p>
+                        {line?.projected ? <span className="text-[8px] font-semibold uppercase tracking-wide text-zinc-500">Proj</span> : null}
+                      </div>
+                      {sides.map((side, index) => {
+                        const selected = Boolean(side.team && match.winnerId === side.team.teamId);
+                        return (
+                          <button
+                            key={`${match.label}-${index}`}
+                            type="button"
+                            disabled={frozen || !side.team}
+                            onClick={() => side.team && choose(match, side.team.teamId)}
+                            className={cx(
+                              "flex h-11 w-full items-center gap-2 rounded-xl px-2 text-left",
+                              selected ? "bg-emerald-400/15 ring-1 ring-emerald-300" : "bg-white/5",
+                            )}
+                          >
+                            <Mark team={side.team} />
+                            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{side.team ? side.team.shortName : "Waiting"}</span>
+                            {side.quote ? <OddsPill odds={side.quote.odds} percent={side.quote.percent} favorite={side.quote.favorite} /> : null}
+                          </button>
+                        );
+                      })}
+                    </article>
+                  );
+                })}
             </section>
           ))}
         </div>
@@ -124,24 +135,11 @@ export function PlayoffBracket({
   );
 }
 
-function ProjOdds({ teamA, teamB }: { teamA?: Side | null; teamB?: Side | null }) {
-  if (!teamA || !teamB) return null;
-  const line = displayOdds({ pointsA: teamA.vrsPoints, pointsB: teamB.vrsPoints });
-  if (!line) return null;
-  return (
-    <div className="flex items-center justify-center gap-1">
-      <OddsPill odds={line.oddsA} percent={line.percentA} favorite={line.oddsA <= line.oddsB} />
-      <OddsPill odds={line.oddsB} percent={line.percentB} favorite={line.oddsB < line.oddsA} />
-      {line.projected ? <span className="text-[8px] font-semibold uppercase tracking-wide text-zinc-500">Proj</span> : null}
-    </div>
-  );
-}
-
 function OddsPill({ odds, percent, favorite }: { odds: number; percent: number; favorite: boolean }) {
   return (
     <span
       className={cx(
-        "rounded-full px-1.5 py-0.5 text-[9px] font-semibold tabular-nums",
+        "shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold tabular-nums",
         favorite ? "bg-amber-400/20 text-amber-100" : "bg-white/5 text-zinc-400",
       )}
     >
