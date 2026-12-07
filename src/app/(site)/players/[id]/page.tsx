@@ -193,6 +193,7 @@ export default async function PlayerPicksPage({
             shortName: team.shortName,
             logoUrl: team.logoUrl,
             seed: team.seed,
+            vrsPoints: team.vrsPoints,
           }))}
           initialPicks={picks}
         />

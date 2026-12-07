@@ -96,6 +96,7 @@ export default async function PicksPage({
               logoUrl: team.logoUrl,
               seed: team.seed,
               worldRank: team.worldRank,
+              vrsPoints: team.vrsPoints,
             }))}
             initialPicks={mine?.picks ?? []}
           />
