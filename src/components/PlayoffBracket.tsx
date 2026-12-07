@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { saveBracket } from "@/app/actions/picks";
 import { resolveLogo } from "@/lib/logos";
+import { displayOdds } from "@/lib/odds/price";
 import { picksFromPlayoff, projectPlayoff, type PlayoffPick } from "@/lib/playoff";
 import { pairKey } from "@/lib/swiss";
 import { ResetControl, SaveStatus } from "@/components/SaveState";
@@ -14,6 +15,7 @@ type Side = {
   shortName: string;
   logoUrl: string | null;
   seed: number;
+  vrsPoints?: number | null;
 };
 
 export function PlayoffBracket({
@@ -91,6 +93,7 @@ export function PlayoffBracket({
                     <p className="text-[10px] text-zinc-500">
                       {match.label} · {match.format === "bo5" ? "Bo5" : "Bo3"}
                     </p>
+                    <ProjOdds teamA={match.teamAId ? byId.get(match.teamAId) : null} teamB={match.teamBId ? byId.get(match.teamBId) : null} />
                     {[match.teamAId, match.teamBId].map((teamId, index) => {
                       const team = teamId ? byId.get(teamId) : null;
                       const selected = Boolean(team && match.winnerId === team.teamId);
@@ -116,7 +119,34 @@ export function PlayoffBracket({
           ))}
         </div>
       </div>
+      <p className="text-[10px] text-zinc-500">Odds for fun · don&apos;t affect scoring. PROJ marks a price with no book line.</p>
     </div>
+  );
+}
+
+function ProjOdds({ teamA, teamB }: { teamA?: Side | null; teamB?: Side | null }) {
+  if (!teamA || !teamB) return null;
+  const line = displayOdds({ pointsA: teamA.vrsPoints, pointsB: teamB.vrsPoints });
+  if (!line) return null;
+  return (
+    <div className="flex items-center justify-center gap-1">
+      <OddsPill odds={line.oddsA} percent={line.percentA} favorite={line.oddsA <= line.oddsB} />
+      <OddsPill odds={line.oddsB} percent={line.percentB} favorite={line.oddsB < line.oddsA} />
+      {line.projected ? <span className="text-[8px] font-semibold uppercase tracking-wide text-zinc-500">Proj</span> : null}
+    </div>
+  );
+}
+
+function OddsPill({ odds, percent, favorite }: { odds: number; percent: number; favorite: boolean }) {
+  return (
+    <span
+      className={cx(
+        "rounded-full px-1.5 py-0.5 text-[9px] font-semibold tabular-nums",
+        favorite ? "bg-amber-400/20 text-amber-100" : "bg-white/5 text-zinc-400",
+      )}
+    >
+      {odds.toFixed(2)} · {percent}%
+    </span>
   );
 }
 

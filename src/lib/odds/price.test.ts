@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { STAGE1_TEAMS } from "@/db/stage1";
 import sample from "./fixtures/pgl-singapore-round1.json";
 import { listFixtureParticipants, listFixtures, listOddsRows, mapParticipants, matchOurTeams, priceMappedFixtures, winnerPrices } from "./parse";
-import { eloWinProbability, fairPercents, namesMatch, oddsForStage, projectedPrice, stageUsesLiveOdds } from "./price";
+import { displayOdds, eloWinProbability, fairPercents, namesMatch, oddsForStage, projectedPrice, stageUsesLiveOdds } from "./price";
 
 describe("projected VRS prices", () => {
   it("shrinks the Elo gap and adds a five percent margin", () => {
@@ -11,6 +11,23 @@ describe("projected VRS prices", () => {
     expect(heroic.percent).toBe(62);
     expect(heroic.odds).toBe(1.54);
     expect(projectedPrice(1500, 1500)).toEqual({ odds: 1.9, percent: 50 });
+  });
+
+  it("prices a playoff matchup from each side's points and marks it projected", () => {
+    expect(displayOdds({ pointsA: 1749, pointsB: 1638 })).toEqual({
+      oddsA: 1.6,
+      oddsB: 2.35,
+      percentA: 59,
+      percentB: 41,
+      projected: true,
+    });
+    expect(displayOdds({ pointsA: 1970, pointsB: 1885 })).toEqual({
+      oddsA: 1.66,
+      oddsB: 2.23,
+      percentA: 57,
+      percentB: 43,
+      projected: true,
+    });
   });
 });
 
