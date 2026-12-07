@@ -2,18 +2,19 @@
 
 import { useState, type ReactNode } from "react";
 import { resolveLogo } from "@/lib/logos";
+import { orderRoster, playoffRankLabel } from "@/lib/rosterOrder";
 import { formatRating, ratingClass, ratingTone } from "@/lib/rating";
 import type { StageRosterTeam } from "@/lib/queries";
 import { cx } from "@/lib/ui";
 
-export function PicksFrame({ teams, children }: { teams: StageRosterTeam[]; children: ReactNode }) {
+export function PicksFrame({ teams, kind = "swiss", children }: { teams: StageRosterTeam[]; kind?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const showRoster = teams.length > 0;
   return (
     <div className="flex w-full min-w-0 flex-col items-start gap-3 xl:flex-row">
       {showRoster ? (
         <aside className={cx("w-full xl:order-first xl:w-[360px] xl:shrink-0", open ? "order-last block" : "hidden xl:block")}>
-          <RosterGrid teams={teams} />
+          <RosterGrid teams={teams} kind={kind} />
         </aside>
       ) : null}
       <div className="w-full min-w-0 xl:flex-1">
@@ -32,12 +33,14 @@ export function PicksFrame({ teams, children }: { teams: StageRosterTeam[]; chil
   );
 }
 
-function RosterGrid({ teams }: { teams: StageRosterTeam[] }) {
+function RosterGrid({ teams, kind }: { teams: StageRosterTeam[]; kind: string }) {
+  const ordered = orderRoster(teams, kind);
+  const playoff = kind === "playoff";
   return (
     <div>
       <div className="grid grid-cols-2 content-start gap-1">
-        {teams.map((team) => (
-          <TeamCard key={team.teamId} team={team} />
+        {ordered.map((team, index) => (
+          <TeamCard key={team.teamId} team={team} rank={playoff ? playoffRankLabel(index + 1, team) : null} />
         ))}
       </div>
       <p className="mt-1 text-center text-[10px] leading-tight text-zinc-500">HLTV Rating 3.0 · time on current team</p>
@@ -45,7 +48,7 @@ function RosterGrid({ teams }: { teams: StageRosterTeam[] }) {
   );
 }
 
-function TeamCard({ team }: { team: StageRosterTeam }) {
+function TeamCard({ team, rank }: { team: StageRosterTeam; rank: string | null }) {
   const logo = resolveLogo(team);
   return (
     <article className="rounded-md border border-white/10 bg-zinc-900/80 px-1.5 py-0.5">
@@ -62,9 +65,13 @@ function TeamCard({ team }: { team: StageRosterTeam }) {
           <p className="text-[12px] font-semibold leading-tight text-white" title={team.name}>
             {team.name}
           </p>
-          <p className="text-[10px] font-semibold leading-tight text-white">
-            #{team.seed}
-            {team.worldRank != null ? <span className="ml-1 font-medium text-zinc-400">VRS #{team.worldRank}</span> : null}
+          <p className="truncate text-[10px] font-semibold leading-tight text-white" title={rank ?? undefined}>
+            {rank ?? (
+              <>
+                #{team.seed}
+                {team.worldRank != null ? <span className="ml-1 font-medium text-zinc-400">VRS #{team.worldRank}</span> : null}
+              </>
+            )}
           </p>
         </div>
       </div>
