@@ -54,7 +54,7 @@ export default async function PicksPage({
   const records = new Map(bundle.standings.map((row) => [row.teamId, { wins: row.wins, losses: row.losses }]));
 
   return (
-    <PicksFrame teams={roster}>
+    <PicksFrame teams={roster} kind={stage.kind}>
     <div className="space-y-2">
       <Flash error={query.error} notice={query.notice} />
       <div>
