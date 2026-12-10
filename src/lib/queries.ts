@@ -324,10 +324,33 @@ export async function pointsSinceLastResult(stageIds: string[]): Promise<Map<str
   const matchRows = await db.select().from(matches).where(inArray(matches.stageId, stageIds));
   const latest = latestScoredMatch(matchRows);
   if (!latest?.winnerId) return gains;
-  const [host] = await db.select({ slug: stages.slug }).from(stages).where(eq(stages.id, latest.stageId)).limit(1);
+  const [host] = await db
+    .select({ slug: stages.slug, kind: stages.kind, finalFormat: stages.finalFormat })
+    .from(stages)
+    .where(eq(stages.id, latest.stageId))
+    .limit(1);
   if (host && usesSavedPlacementScoring(host.slug)) return gains;
   const enrolled = await db.select().from(stageTeams).where(eq(stageTeams.stageId, latest.stageId));
   const brackets = await db.select().from(bracketPicks).where(eq(bracketPicks.stageId, latest.stageId));
+  if (host?.kind === "playoff") {
+    const playoffTeams = enrolled.map((row) => ({ teamId: row.teamId, seed: row.seed }));
+    const finalFormat = host.finalFormat === "bo5" ? "bo5" : "bo3";
+    const stageMatches = matchRows.filter((match) => match.stageId === latest.stageId);
+    const asReal = (rows: typeof stageMatches) =>
+      rows.map((match) => ({ teamAId: match.teamAId, teamBId: match.teamBId, winnerId: match.winnerId }));
+    for (const bracket of brackets) {
+      const picks = (bracket.picks ?? []) as PlayoffPick[];
+      const after = scorePlayoff({ teams: playoffTeams, picks, finalFormat, realMatches: asReal(stageMatches) });
+      const before = scorePlayoff({
+        teams: playoffTeams,
+        picks,
+        finalFormat,
+        realMatches: asReal(stageMatches.filter((match) => match.id !== latest.id)),
+      });
+      gains.set(bracket.playerId, after.matchPoints - before.matchPoints);
+    }
+    return gains;
+  }
   const round1 = matchRows
     .filter((match) => match.stageId === latest.stageId && match.round === 1)
     .map((match) => ({ teamAId: match.teamAId, teamBId: match.teamBId }));

@@ -43,7 +43,7 @@ export function projectPlayoff(input: {
   finalFormat?: "bo3" | "bo5";
 }): { ready: boolean; matches: PlayoffMatch[] } {
   if (input.teams.length < 8) return { ready: false, matches: [] };
-  const ranked = [...input.teams].sort((a, b) => a.seed - b.seed || a.teamId.localeCompare(b.teamId)).slice(0, 8);
+  const ranked = rankedEight(input.teams);
   const finalFormat = input.finalFormat ?? "bo3";
   const quarters: PlayoffMatch[] = QF_INDEXES.map(([left, right], index) => {
     const teamAId = ranked[left].teamId;
@@ -104,6 +104,56 @@ export function picksFromPlayoff(matches: PlayoffMatch[]): PlayoffPick[] {
   );
 }
 
+function rankedEight(teams: PlayoffTeam[]): PlayoffTeam[] {
+  return [...teams].sort((a, b) => a.seed - b.seed || a.teamId.localeCompare(b.teamId)).slice(0, 8);
+}
+
+/** Quarterfinal pairs in bracket order: 1-8, 4-5, 2-7, 3-6. */
+function quarterPairs(teams: PlayoffTeam[]): Array<[string, string]> {
+  const ranked = rankedEight(teams);
+  return QF_INDEXES.map(([left, right]) => [ranked[left].teamId, ranked[right].teamId]);
+}
+
+/**
+ * Winner of each bracket slot from the real matches.
+ * A slot is the quarter, the half, or the final — not the opponent the player guessed.
+ */
+function realSlotWinners(
+  teams: PlayoffTeam[],
+  realMatches: Array<{ teamAId: string; teamBId: string; winnerId: string | null }>,
+): Map<string, string> {
+  const quarters = quarterPairs(teams);
+  const home = new Map<string, number>();
+  quarters.forEach((pair, index) => {
+    home.set(pair[0], index);
+    home.set(pair[1], index);
+  });
+  const winners = new Map<string, string>();
+  for (const match of realMatches) {
+    if (match.winnerId !== match.teamAId && match.winnerId !== match.teamBId) continue;
+    const left = home.get(match.teamAId);
+    const right = home.get(match.teamBId);
+    if (left == null || right == null) continue;
+    if (left === right) {
+      winners.set(`1-${left}`, match.winnerId);
+      continue;
+    }
+    const halfA = Math.floor(left / 2);
+    const halfB = Math.floor(right / 2);
+    if (halfA === halfB) {
+      winners.set(`2-${halfA}`, match.winnerId);
+      continue;
+    }
+    winners.set("3-0", match.winnerId);
+  }
+  return winners;
+}
+
+/**
+ * A pick scores when that team won the real match in the same bracket slot.
+ * The opponent, and earlier picks, do not have to be right.
+ * One team is paid once per round. Playoffs have no series-score bonus.
+ */
 export function scorePlayoff(input: {
   teams: PlayoffTeam[];
   picks: PlayoffPick[];
@@ -111,13 +161,17 @@ export function scorePlayoff(input: {
   realMatches: Array<{ teamAId: string; teamBId: string; winnerId: string | null }>;
 }): { matchPoints: number; mapPoints: number; placementPoints: number; correctPlacements: number } {
   const projected = projectPlayoff(input);
-  const realByPair = new Map(input.realMatches.map((match) => [pairKey(match.teamAId, match.teamBId), match]));
+  const actual = realSlotWinners(input.teams, input.realMatches);
+  const slotKeys = ["1-0", "1-1", "1-2", "1-3", "2-0", "2-1", "3-0"];
+  const paid = new Set<string>();
   let matchPoints = 0;
-  for (const match of projected.matches) {
-    if (!match.winnerId || !match.teamAId || !match.teamBId) continue;
-    const real = realByPair.get(pairKey(match.teamAId, match.teamBId));
-    if (!real?.winnerId || real.winnerId !== match.winnerId) continue;
+  projected.matches.forEach((match, index) => {
+    const winner = match.winnerId;
+    if (!winner || actual.get(slotKeys[index]) !== winner) return;
+    const once = `${match.round}|${winner}`;
+    if (paid.has(once)) return;
+    paid.add(once);
     matchPoints += playoffPointsForRound(match.round);
-  }
+  });
   return { matchPoints, mapPoints: 0, placementPoints: 0, correctPlacements: 0 };
 }
